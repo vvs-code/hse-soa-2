@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  SELLER
+  ADMIN
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum OrderStatus {
+  CREATED
+  PAYMENT_PENDING
+  PAID
+  SHIPPED
+  COMPLETED
+  CANCELED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum OperationType {
+  CREATE_ORDER
+  UPDATE_ORDER
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         UserRole  @default(USER)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  products       Product[]
+  orders         Order[]
+  userOperations UserOperation[]
+
+  @@map("users")
+}
+
+model Product {
+  id          Int           @id @default(autoincrement())
+  name        String        @db.VarChar(255)
+  description String?       @db.VarChar(4000)
+  price       Decimal       @db.Decimal(12, 2)
+  stock       Int           @default(0)
+  category    String        @db.VarChar(100)
+  status      ProductStatus @default(ACTIVE)
+  sellerId    Int           @map("seller_id")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  seller     User        @relation(fields: [sellerId], references: [id])
+  orderItems OrderItem[]
+
+  @@index([status])
+  @@index([category])
+  @@map("products")
+}
+
+model Order {
+  id             Int         @id @default(autoincrement())
+  userId         Int         @map("user_id")
+  status         OrderStatus @default(CREATED)
+  promoCodeId    Int?        @map("promo_code_id")
+  totalAmount    Decimal     @db.Decimal(12, 2) @map("total_amount")
+  discountAmount Decimal     @default(0) @db.Decimal(12, 2) @map("discount_amount")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  user      User       @relation(fields: [userId], references: [id])
+  promoCode PromoCode? @relation(fields: [promoCodeId], references: [id])
+  items     OrderItem[]
+
+  @@index([userId, status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           Int     @id @default(autoincrement())
+  orderId      Int     @map("order_id")
+  productId    Int     @map("product_id")
+  quantity     Int
+  priceAtOrder Decimal @db.Decimal(12, 2) @map("price_at_order")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model PromoCode {
+  id             Int          @id @default(autoincrement())
+  code           String       @unique @db.VarChar(20)
+  discountType   DiscountType @map("discount_type")
+  discountValue  Decimal      @db.Decimal(12, 2) @map("discount_value")
+  minOrderAmount Decimal      @db.Decimal(12, 2) @map("min_order_amount")
+  maxUses        Int          @map("max_uses")
+  currentUses    Int          @default(0) @map("current_uses")
+  validFrom      DateTime     @map("valid_from")
+  validUntil     DateTime     @map("valid_until")
+  active         Boolean      @default(true)
+
+  orders Order[]
+
+  @@map("promo_codes")
+}
+
+model UserOperation {
+  id            Int           @id @default(autoincrement())
+  userId        Int           @map("user_id")
+  operationType OperationType @map("operation_type")
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, operationType])
+  @@map("user_operations")
+}
